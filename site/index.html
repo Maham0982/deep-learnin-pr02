@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RNN vs LSTM — Temperature Forecasting</title>
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--mut:#66665f;--card:#fff;--bd:#e2e2da;--rnn:#e67e22;--lstm:#2563eb;--ac:#0f766e}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#ececea;--mut:#9a9a94;--card:#1d2026;--bd:#2d3139;--ac:#2dd4bf}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,Segoe UI,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 18px 60px}h1{font-size:1.7rem;margin:.2em 0}h2{margin-top:2em;font-size:1.2rem;border-bottom:1px solid var(--bd);padding-bottom:.3em}
+.sub{color:var(--mut)}.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right}th:first-child,td:first-child{text-align:left}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.big{font-size:1.6rem;font-weight:700}
+.rnn{color:var(--rnn)}.lstm{color:var(--lstm)}textarea,select,button{font:inherit;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);padding:8px;width:100%}
+button{background:var(--ac);color:#fff;border:0;cursor:pointer;margin-top:8px;font-weight:600}img{max-width:100%;border-radius:8px;border:1px solid var(--bd);background:#fff}
+canvas{width:100%;height:220px}a{color:var(--ac)}ul.links{list-style:none;padding:0}ul.links li{margin:.3em 0}.tbl{overflow-x:auto}
+</style></head><body><main>
+<h1>RNN vs LSTM: Forecasting Daily Minimum Temperature</h1>
+<p class="sub">Deep Learning 6A &amp; · Assignment 3 · Project Part B · A basic RNN and an LSTM trained on the same sequence data and compared.</p>
+
+<h2>Live demo</h2>
+<div class="card">
+<p>Both networks run <b>in your browser</b> using the exact weights trained in Keras (exported to <code>model.json</code>). Pick a held-out test day or edit the 30 values (°C), then predict the next day.</p>
+<select id="pick"></select>
+<textarea id="hist" rows="3" aria-label="30 days of minimum temperature"></textarea>
+<button id="go">Predict next day</button>
+<div class="grid" style="margin-top:12px">
+<div class="card"><div class="sub">Actual</div><div class="big" id="oa">–</div></div>
+<div class="card"><div class="sub rnn">RNN</div><div class="big rnn" id="or">–</div><div class="sub" id="er"></div></div>
+<div class="card"><div class="sub lstm">LSTM</div><div class="big lstm" id="ol">–</div><div class="sub" id="el"></div></div></div>
+<canvas id="cv" width="800" height="220"></canvas></div>
+
+<h2>Results (test set, last 15% of days)</h2>
+<div class="card tbl"><table id="mt"></table></div>
+<p class="sub">Main run: window = 30 days, seed 42. “Naive” predicts tomorrow = today.</p>
+<h3>Window-length study (mean ± std over 3 seeds, test MAE °C)</h3>
+<div class="card tbl"><table id="st"></table></div>
+<img src="assets/predictions.png" alt="Predictions vs actual"><br><br>
+<img src="assets/loss_curves.png" alt="Training curves"><br><br>
+<img src="assets/comparison.png" alt="Window study and training time">
+
+<h2>Dataset &amp; code</h2>
+<div class="card"><b>Daily Minimum Temperatures in Melbourne, 1981–1990</b> (3,650 daily values; secondary dataset, public domain, from the Jason Brownlee datasets collection, originally Australian Bureau of Meteorology). Task: use the previous 30 days to predict the next day's minimum temperature. Chronological split 70/15/15; min-max scaling fitted on the training part only.
+<br><br><b>Models:</b> SimpleRNN(32) → Dense(1) &nbsp;vs&nbsp; LSTM(32) → Dense(1). Adam (lr 1e-3), MSE loss, batch 64, early stopping on validation loss.</div>
+
+<h2>Links</h2>
+<ul class="links" id="links"></ul>
+
+<script>
+// ====== EDIT THESE after you publish (everything else is automatic) ======
+const LINKS={"GitHub repository":"https://github.com/YOUR-USERNAME/rnn-vs-lstm-temperature","Project report (PDF / Markdown)":"https://github.com/YOUR-USERNAME/rnn-vs-lstm-temperature/blob/main/report/REPORT.md","Presentation (PPTX)":"https://github.com/YOUR-USERNAME/rnn-vs-lstm-temperature/blob/main/presentation/RNN_vs_LSTM.pptx","YouTube video":"https://youtu.be/YOUR-VIDEO-ID","LinkedIn post":"https://www.linkedin.com/posts/YOUR-POST"};
+// =========================================================================
+const $=id=>document.getElementById(id);
+$("links").innerHTML=Object.entries(LINKS).map(([k,v])=>`<li>🔗 <a href="${v}" target="_blank" rel="noopener">${k}</a></li>`).join("");
+const sig=x=>1/(1+Math.exp(-x)),mv=(h,W)=>{const n=W[0].length,o=new Array(n).fill(0);for(let i=0;i<h.length;i++){const r=W[i],hi=h[i];for(let j=0;j<n;j++)o[j]+=hi*r[j]}return o};
+function run(M,seq,kind,lo,hi){const U=M.Wh.length;let h=new Array(U).fill(0),c=new Array(U).fill(0);
+ for(const t of seq){const x=(t-lo)/(hi-lo),z=mv(h,M.Wh);for(let j=0;j<z.length;j++)z[j]+=x*M.Wx[0][j]+M.b[j];
+  if(kind==="rnn")h=z.map(Math.tanh);else{const nh=[];for(let j=0;j<U;j++){const i=sig(z[j]),f=sig(z[U+j]),g=Math.tanh(z[2*U+j]),o=sig(z[3*U+j]);c[j]=f*c[j]+i*g;nh.push(o*Math.tanh(c[j]))}h=nh}}
+ return (h.reduce((s,v,j)=>s+v*M.Wo[j][0],0)+M.bo[0])*(hi-lo)+lo}
+fetch("model.json").then(r=>r.json()).then(D=>{
+ const S=D.samples,sel=$("pick");sel.innerHTML=S.map((s,i)=>`<option value="${i}">${s.date}</option>`).join("");
+ const fmt=v=>v.toFixed(2)+" °C";
+ function predict(){const seq=$("hist").value.split(/[\s,]+/).filter(Boolean).map(Number);
+  if(seq.length!==D.window||seq.some(isNaN)){alert("Enter exactly "+D.window+" numbers.");return}
+  const r=run(D.rnn,seq,"rnn",D.lo,D.hi),l=run(D.lstm,seq,"lstm",D.lo,D.hi),s=S[sel.value],isS=seq.join()===s.history.join(),a=isS?s.actual:null;
+  $("oa").textContent=a===null?"–":fmt(a);$("or").textContent=fmt(r);$("ol").textContent=fmt(l);
+  $("er").textContent=a===null?"":"error "+Math.abs(r-a).toFixed(2);$("el").textContent=a===null?"":"error "+Math.abs(l-a).toFixed(2);draw(seq,r,l,a)}
+ function load(){$("hist").value=S[sel.value].history.join(", ");predict()}
+ function draw(seq,r,l,a){const cv=$("cv"),g=cv.getContext("2d"),W=cv.width,H=cv.height,all=seq.concat([r,l].concat(a===null?[]:[a])),mn=Math.min(...all)-1,mx=Math.max(...all)+1,n=seq.length;
+  const X=i=>30+i*(W-50)/n,Y=v=>H-20-(v-mn)/(mx-mn)*(H-40);const css=getComputedStyle(document.body);g.clearRect(0,0,W,H);g.strokeStyle=css.color;g.globalAlpha=.7;g.lineWidth=2;g.beginPath();seq.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke();g.globalAlpha=1;
+  const dot=(v,c)=>{g.fillStyle=c;g.beginPath();g.arc(X(n),Y(v),7,0,7);g.fill()};if(a!==null)dot(a,css.color);dot(r,"#e67e22");dot(l,"#2563eb");g.fillStyle=css.color;g.font="14px system-ui";g.fillText(mx.toFixed(0)+"°",2,14);g.fillText(mn.toFixed(0)+"°",2,H-6)}
+ sel.onchange=load;$("go").onclick=predict;load();
+ const m=D.metrics,row=(n,x)=>`<tr><td>${n}</td><td>${x.MAE.toFixed(3)}</td><td>${x.RMSE.toFixed(3)}</td><td>${x.R2.toFixed(3)}</td><td>${x.params??"–"}</td><td>${x.train_seconds?x.train_seconds.toFixed(1)+" s":"–"}</td></tr>`;
+ $("mt").innerHTML="<tr><th>Model</th><th>MAE °C</th><th>RMSE °C</th><th>R²</th><th>Params</th><th>Train time</th></tr>"+row("Naive (yesterday)",m.naive_baseline)+row("Simple RNN",m.rnn)+row("LSTM",m.lstm);
+ const f=x=>x[0].toFixed(3)+" ± "+x[1].toFixed(3);$("st").innerHTML="<tr><th>Window</th><th>RNN MAE</th><th>LSTM MAE</th><th>RNN R²</th><th>LSTM R²</th></tr>"+Object.entries(D.study).map(([L,v])=>`<tr><td>${L} days</td><td>${f(v.rnn.MAE)}</td><td>${f(v.lstm.MAE)}</td><td>${v.rnn.R2[0].toFixed(3)}</td><td>${v.lstm.R2[0].toFixed(3)}</td></tr>`).join("")});
+</script></main></body></html>

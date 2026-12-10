@@ -1,0 +1,5 @@
+tensorflow-cpu>=2.16
+numpy
+pandas
+matplotlib
+scikit-learn
